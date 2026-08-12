@@ -191,10 +191,12 @@
             font-size: 22px;
         }
     }
+    .hidden { display: none; }
 </style>
 </head>
 <body>
 <h1>Wordle Helper</h1>
+
 <form id="wordle-form">
     <div class="input-group">
         <label for="guess">Guess:</label>
@@ -203,6 +205,10 @@
     <div class="input-group">
         <label for="feedback">Feedback:</label>
         <input type="text" id="feedback" name="feedback" maxlength="5" pattern="[GYBgyb]{5}" required>
+    </div>
+    <div class="input-group" style="margin-bottom: 10px; background: white; padding: 12px 16px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); display: flex; align-items: center; gap: 10px;">
+        <input type="checkbox" id="use-full-wordlist" />
+        <label for="use-full-wordlist" style="margin: 0; cursor: pointer;">Use full word list</label>
     </div>
     <button type="submit">Submit Guess</button>
 </form>
@@ -220,10 +226,63 @@
     const form = document.getElementById('wordle-form');
     const historyDiv = document.getElementById('history');
     const resultsDiv = document.getElementById('results');
+    const fullWordlistCheckbox = document.getElementById('use-full-wordlist');
+    const restartButton = document.getElementById('restart');
     let guessCount = 0;
 
-    // Set default first guess to "arise"
-    document.getElementById('guess').value = 'arise';
+    function resetUI() {
+        // Preserve the checkbox state across form resets
+        const keepFullList = fullWordlistCheckbox.checked;
+
+        historyDiv.innerHTML = '';
+        resultsDiv.innerHTML = '';
+        form.reset();
+
+        // Restore preserved states and defaults
+        fullWordlistCheckbox.checked = keepFullList;
+        document.getElementById('guess').value = 'arose';
+        guessCount = 0;
+        document.getElementById('guess-count').textContent = '1';
+        restartButton.classList.add('hidden');
+    }
+
+    // Set default first guess to "arose"
+    document.getElementById('guess').value = 'arose';
+
+    // Toggle full wordlist (ignore used_words.txt)
+    fullWordlistCheckbox.addEventListener('change', async (e) => {
+        try {
+            const response = await fetch('/set_full_wordlist', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ use_full_wordlist: e.target.checked })
+            });
+            const data = await response.json();
+            // Optionally show count or status
+            // Reset UI state
+            resetUI();
+        } catch (err) {
+            console.error('Failed to set full wordlist preference', err);
+        }
+    });
+
+    // Restart button resets game using current wordlist preference
+    restartButton.addEventListener('click', async (e) => {
+        e.preventDefault();
+        try {
+            const response = await fetch('/set_full_wordlist', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ use_full_wordlist: fullWordlistCheckbox.checked })
+            });
+            await response.json();
+            resetUI();
+        } catch (err) {
+            console.error('Failed to restart game', err);
+            // As a fallback, reload the page to fully reset session
+            window.location.reload();
+        }
+    });
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -243,8 +302,12 @@
         displayHistory(data.history);
         displayResults(data);
 
+        // Preserve the checkbox state while clearing inputs
+        const keepFullList = fullWordlistCheckbox.checked;
         // Clear the form inputs
         form.reset();
+        // Restore the checkbox state
+        fullWordlistCheckbox.checked = keepFullList;
     });
 
     function displayHistory(history) {
@@ -273,7 +336,21 @@
             if (finalWord === "Invalid") {
                 resultsDiv.innerHTML = '<p>No valid words found matching the feedback.</p>';
             } else {
-                resultsDiv.innerHTML = `<p>The word is: ${finalWord}</p>`;
+                // Make the final single remaining word clickable, like suggestions
+                resultsDiv.innerHTML = '';
+                const p = document.createElement('p');
+                p.textContent = 'The word is: ';
+                const wordEl = document.createElement('span');
+                wordEl.className = 'word-suggestion';
+                wordEl.textContent = finalWord;
+                wordEl.title = 'Click to use this as your next guess';
+                wordEl.style.cursor = 'pointer';
+                wordEl.addEventListener('click', () => {
+                    document.getElementById('guess').value = finalWord;
+                    document.getElementById('feedback').focus();
+                });
+                p.appendChild(wordEl);
+                resultsDiv.appendChild(p);
             }
             restartButton.classList.remove('hidden'); // Show restart button
         } else if (data.ranked_words && data.ranked_words.length > 0) {
