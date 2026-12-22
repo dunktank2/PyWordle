@@ -11,16 +11,53 @@ app.config["SESSION_TYPE"] = "filesystem"
 Session(app)
 
 
+@app.route("/set_full_wordlist", methods=["POST"])
+def set_full_wordlist():
+    """Toggle using the full word list (ignore used_words.txt) and rebuild game state."""
+    data = request.get_json(silent=True) or {}
+    use_full = bool(data.get("use_full_wordlist", False))
+    session["use_full_wordlist"] = use_full
+
+    # Build the appropriate initial word set
+    word_list = load_word_list('wordlist.txt')
+    if use_full:
+        filtered_words = word_list
+    else:
+        update_used_words_if_needed('used_words.txt')
+        used_words = load_word_list('used_words.txt')
+        filtered_words = exclude_used_words(word_list, used_words)
+
+    # Fallback list
+    fallback_words = load_word_list('wordle_possibles.txt')
+
+    # Start a fresh game state when toggling the source list
+    session["game_state"] = create_game_state(filtered_words, fallback_words)
+
+    return jsonify({
+        "ok": True,
+        "use_full_wordlist": use_full,
+        "word_count": len(filtered_words)
+    })
+
+
 @app.route("/")
 def home():
     """Serve the main webpage."""
     session.clear()
 
+    # Preference flag for using full wordlist (ignore used_words.txt)
+    session["use_full_wordlist"] = False
+
     # Initialize word lists
-    update_used_words_if_needed('used_words.txt')
     word_list = load_word_list('wordlist.txt')
-    used_words = load_word_list('used_words.txt')
-    filtered_words = exclude_used_words(word_list, used_words)
+
+    filtered_words = word_list
+
+    # Only exclude used words if not using full list
+    if not session.get("use_full_wordlist", False):
+        update_used_words_if_needed('used_words.txt')
+        used_words = load_word_list('used_words.txt')
+        filtered_words = exclude_used_words(word_list, used_words)
 
     # Load fallback word list
     fallback_words = load_word_list('wordle_possibles.txt')
@@ -37,11 +74,15 @@ def filter_words_api():
     """API endpoint to filter words based on guess and feedback."""
     # Get or initialize game state
     if "game_state" not in session:
-        update_used_words_if_needed('used_words.txt')
         word_list = load_word_list('wordlist.txt')
-        used_words = load_word_list('used_words.txt')
-        filtered_words = exclude_used_words(word_list, used_words)
-        fallback_words = load_word_list('wordle_possibilities.txt')
+        use_full = session.get("use_full_wordlist", False)
+        if use_full:
+            filtered_words = word_list
+        else:
+            update_used_words_if_needed('used_words.txt')
+            used_words = load_word_list('used_words.txt')
+            filtered_words = exclude_used_words(word_list, used_words)
+        fallback_words = load_word_list('wordle_possibles.txt')
         session["game_state"] = create_game_state(filtered_words, fallback_words)
 
     game_state = session["game_state"]
