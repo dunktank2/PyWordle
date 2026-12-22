@@ -1,5 +1,5 @@
 from data import update_used_words_if_needed, load_word_list
-from helpers import get_user_input
+from helpers import get_user_input, generate_wordle_result_string
 from logic import exclude_used_words, rank_words_by_scrabble_score, create_game_state
 
 
@@ -48,6 +48,12 @@ def main():
             print(f"Guess: {guess_info['guess']}, Feedback: {guess_info['feedback']}")
 
         guess_count += 1
+
+    # Generate the Wordle output
+    wordle_result = generate_wordle_result_string(game_state.get_history())
+
+    # Print the final output to the console
+    print("\n" + wordle_result)
 
 
 if __name__ == "__main__":

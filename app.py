@@ -3,6 +3,7 @@ from flask import Flask, render_template, request, jsonify, session
 from flask_session import Session
 from data import update_used_words_if_needed, load_word_list
 from logic import filter_words, exclude_used_words, rank_words_by_scrabble_score, create_game_state
+from helpers import generate_wordle_result_string
 
 app = Flask(__name__)
 app.secret_key = "Q2q&Xho9qs!I#67!"
@@ -89,6 +90,15 @@ def filter_words_api():
             "word_count": word_count,
             "using_fallback": game_state.is_using_fallback()
         }
+
+    all_green = feedback == "GGGGG"  # Check if the feedback is all green
+    wordle_result = ""
+    if all_green:
+        wordle_result = generate_wordle_result_string(history)
+
+    # Include the Wordle-style result in the API response
+    response.update({"wordle_result": wordle_result})
+    response.update({"all_green": all_green})
 
     session["game_state"] = game_state
     return jsonify(response)
